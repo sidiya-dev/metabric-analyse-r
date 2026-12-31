@@ -1,0 +1,9 @@
+Fichier original : METABRIC_RNA_Mutation.csv (non modifié)
+Jeu de données   : Breast Cancer Gene Expression Profiles (METABRIC), publié par Raghad Alharbi
+Page Kaggle      : https://www.kaggle.com/datasets/raghadalharbi/breast-cancer-gene-expression-profiles-metabric
+Licence          : Open Database License (contenu : Database Contents License)
+Téléchargé le    : 31/12/2026
+Taille           : 8 389 726 octets ; 1 904 lignes ; 693 colonnes
+SHA-256          : d4802594827667a71a75b5ae5c3cad1eb4346222052fcc792361c64abc7e43bc
+Étude d'origine  : Curtis et al., Nature, 2012 ; Pereira et al., Nature Communications, 2016
+                   https://www.cbioportal.org/study/summary?id=brca_metabric

@@ -1,0 +1,280 @@
+---
+title: "Caractéristiques cliniques et expression génique des sous-types de cancer du sein"
+subtitle: "Projet individuel – Introduction à R – Master 1 Bioinformatique"
+author: "Mohamed Mahmoud"
+date: "Décembre 2026"
+lang: fr
+output:
+  pdf_document:
+    latex_engine: tectonic
+    toc: true
+    toc_depth: 1
+    number_sections: true
+    fig_caption: true
+geometry: "a4paper,margin=2.1cm"
+fontsize: 11pt
+colorlinks: true
+header-includes:
+  - \usepackage{float}
+---
+
+```{r reglages, include=FALSE}
+knitr::opts_chunk$set(message = FALSE, warning = FALSE, comment = "#>",
+                      fig.width = 6.6, fig.height = 3.5, fig.align = "center",
+                      fig.pos = "H", out.width = "74%", dev = "png", dpi = 220)
+options(width = 80, OutDec = ".")
+# Le code est lu dans le script : une seule version à maintenir
+knitr::read_chunk("analyse_metabric.R")
+f <- function(x, d = 1) formatC(x, digits = d, format = "f", decimal.mark = ",")
+p_val <- function(p) if (p < 0.001) "p < 0,001" else paste("p =", f(p, 3))
+tableau <- function(x, legende, ...) {
+  knitr::kable(x, caption = legende, booktabs = TRUE, row.names = FALSE,
+               format.args = list(decimal.mark = ","), ...)
+}
+```
+
+# Choix et présentation des données
+
+## Source, domaine et problématique
+
+Le cancer du sein n'est pas une maladie unique : plusieurs **sous-types moléculaires**, définis par l'expression des gènes, diffèrent par leur agressivité et leur traitement. Les données proviennent de l'étude **METABRIC** (*Molecular Taxonomy of Breast Cancer International Consortium*), qui associe des données cliniques et l'expression génique de tumeurs du sein.
+
+- **Source :** Kaggle, [*Breast Cancer Gene Expression Profiles (METABRIC)*](https://www.kaggle.com/datasets/raghadalharbi/breast-cancer-gene-expression-profiles-metabric), licence Open Database.
+- **Domaine :** oncologie et transcriptomique.
+- **Format et taille :** fichier CSV de 8,4 Mo, 1 904 patientes et 693 colonnes : 31 cliniques, 489 d'expression génique (z-scores) et 173 de mutations.
+
+**Problématique :** *comment les caractéristiques cliniques et l'expression de gènes clés diffèrent-elles entre les sous-types moléculaires du cancer du sein ?*
+
+Un **z-score** exprime l'écart à la moyenne de la cohorte, en nombre d'écarts-types : 0 correspond à l'expression moyenne, +2 à une expression nettement supérieure.
+
+## Variables retenues et nature statistique
+
+```{r dictionnaire, echo=FALSE}
+dico <- data.frame(
+  Variable = c("age", "taille_mm", "npi_fourni", "suivi_mois", "12 gènes",
+               "ganglions", "mutations", "grade", "stade", "sous_type",
+               "er, er_ihc", "her2", "vivant", "type_cancer", "id"),
+  Signification = c("Âge au diagnostic (années)", "Taille de la tumeur (mm)",
+    "Indice pronostique de Nottingham", "Durée de suivi (mois)",
+    "Expression génique (z-score)", "Nombre de ganglions envahis",
+    "Nombre de mutations détectées", "Grade histologique (1 à 3)",
+    "Stade tumoral (0 à 4)", "Sous-type PAM50 + claudin-low",
+    "Récepteurs aux œstrogènes (ER)", "Statut HER2",
+    "1 = vivante, 0 = décédée", "Type de cancer", "Identifiant"),
+  Nature = c(rep("Quantitative continue", 5), rep("Quantitative discrète", 2),
+             rep("Qualitative ordinale", 2), "Qualitative nominale",
+             rep("Qualitative binaire", 3), "Qualitative nominale",
+             "Identifiant (non analysé)"))
+tableau(dico, "Dictionnaire et nature statistique des variables")
+```
+
+Attention au codage : `grade`, `stade` et `vivant` sont des **nombres** dans le fichier, mais des variables **qualitatives** par nature. Calculer un « grade moyen » aurait peu de sens.
+
+# Importation et exploration sous R
+
+```{r packages}
+```
+```{r importation}
+```
+
+Le fichier est importé dans un *data frame* de 1 904 lignes et 693 colonnes. L'option `na.strings` est importante : sans elle, les cellules vides des colonnes de texte ne seraient pas reconnues comme manquantes.
+
+```{r selection}
+```
+
+*ESR1*, le gène codant le récepteur aux œstrogènes, aurait été le choix naturel, mais il est **absent du fichier**. *GATA3*, facteur de transcription caractéristique des tumeurs luminales, est utilisé à sa place.
+
+```{r exploration}
+```
+
+Premières observations : l'âge médian est proche de 62 ans, la taille et le nombre de ganglions sont **asymétriques** (moyenne supérieure à la médiane), et des valeurs manquent pour le grade et la taille.
+
+# Structures de données et programmation
+
+## Vecteurs, matrice, facteur et liste
+
+```{r vecteurs}
+```
+
+La matrice place les gènes en lignes et les patientes en colonnes, convention utilisée par Bioconductor (section 7).
+
+## Fonctions personnelles
+
+```{r fonctions}
+```
+
+`calculer_npi()` est testée sur un cas calculable à la main : $0{,}2 \times 2 + 2 + 1 = 3{,}4$.
+
+## Boucle et conditions
+
+```{r boucle}
+```
+
+Une valeur est dite extrême si elle s'écarte de plus de 1,5 fois l'intervalle interquartile des quartiles. **Extrême ne veut pas dire erronée** : une tumeur de 100 mm ou 20 ganglions envahis sont possibles. Ces valeurs sont donc conservées, et la médiane est privilégiée pour les variables asymétriques.
+
+# Nettoyage et préparation
+
+## Valeurs manquantes et doublons
+
+```{r manquants}
+```
+```{r doublons}
+```
+
+Il n'y a aucun doublon. Le stade manque chez plus d'un quart des patientes : c'est la variable la plus incomplète.
+
+## Incohérences
+
+```{r incoherences}
+```
+
+**Une erreur dans l'indice de Nottingham.** Le NPI combine taille, grade et ganglions. Ces trois variables étant disponibles, il est possible de vérifier la colonne fournie.
+
+```{r verif_npi}
+```
+
+Aucune valeur vérifiable ne respecte la formule officielle. En revanche, `r npi_test[["taille_divisee_par_10"]]` sur `r npi_test[["verifiables"]]` correspondent exactement à une formule où la taille pèse **dix fois trop peu**, ce qui suggère une erreur d'unité. De plus, parmi les `r sum(!is.na(grade_suppose))` patientes sans grade dont le NPI est vérifiable, `r sum(grade_suppose == 0, na.rm = TRUE)` ont un NPI calculé comme si le grade valait **0**, une valeur impossible.
+
+## Traitement et justification
+
+```{r decisions, echo=FALSE}
+tableau(data.frame(
+  Anomalie = c("Un sarcome parmi les carcinomes", "« Positve »",
+    "Sous-type « NC » (6 patientes)", "NPI mal calculé",
+    "Grade, taille, mutations manquants", "Stade manquant (26 %)",
+    "Valeurs extrêmes"),
+  Decision = c("Retiré", "Corrigé en « Positive »", "Remplacé par NA",
+    "Recalculé", "Conservés en NA", "Non analysé", "Conservées"),
+  Justification = c("Maladie différente ; suivi nul, taille et grade absents",
+    "Faute de frappe évidente", "Non classé n'est pas un sous-type",
+    "Erreur démontrée ; NA si le grade manque",
+    "Imputer inventerait des données ; peu de cas",
+    "Trop incomplet ; risque de biais",
+    "Cliniquement plausibles")),
+  "Anomalies détectées et décisions", col.names = c("Anomalie", "Décision",
+                                                     "Justification"))
+```
+
+```{r nettoyage}
+```
+
+**Variables créées :** `classe_age`, `classe_taille`, `npi` et `pronostic` (bon : NPI $\leq$ 3,4 ; intermédiaire : 3,4 à 5,4 ; mauvais : > 5,4).
+
+```{r effet_npi}
+```
+
+La correction change le groupe pronostique de **`r nb_reclasses` patientes** (`r f(100 * nb_reclasses / sum(reclassement))` % de celles dont le NPI est calculable). Utiliser la colonne d'origine sans la vérifier aurait donc faussé l'analyse.
+
+# Analyse statistique descriptive
+
+## Variables qualitatives
+
+```{r quali}
+```
+```{r quali_tab, echo=FALSE}
+tab_quali |>
+  mutate(variable = ifelse(duplicated(variable), "", variable)) |>
+  tableau("Effectifs, fréquences et pourcentages (hors valeurs manquantes)",
+          col.names = c("Variable", "Modalité", "Effectif", "Fréquence", "%"),
+          longtable = TRUE)
+```
+
+`r f(tab_quali$pourcentage[tab_quali$modalite == "ER+"])` % des tumeurs sont ER+ et `r f(tab_quali$pourcentage[tab_quali$modalite == "HER2+"])` % sont HER2+. Le grade 3 est le plus fréquent.
+
+## Variables quantitatives
+
+```{r quanti}
+```
+```{r quanti_tab, echo=FALSE}
+tableau(tab_quanti, "Statistiques descriptives des variables quantitatives",
+        digits = 1, col.names = c("Variable", "n", "Moy.", "Méd.", "Variance",
+                                  "É.-type", "Min", "Q1", "Q3", "Max"))
+```
+
+Pour les ganglions, l'écart-type dépasse la moyenne et la médiane est nulle : au moins la moitié des patientes n'ont aucun ganglion envahi, tandis que quelques-unes en ont beaucoup.
+
+## Comparaison 1 : taille tumorale et statut ER
+
+La taille étant asymétrique, le test de **Wilcoxon-Mann-Whitney** est préféré au test *t*.
+
+```{r comp_taille}
+```
+
+La différence est statistiquement significative (`r p_val(test_taille$p.value)`), mais l'effet est **très faible** (`r f(effet_taille, 2)` sur une échelle de 0 à 1). Avec près de 1 900 patientes, un petit écart suffit à être significatif : **significatif ne signifie pas important**.
+
+## Comparaison 2 : grade et sous-type moléculaire
+
+```{r comp_grade}
+```
+
+L'association est nette (`r p_val(test_grade$p.value)` ; V de Cramér = `r f(v_cramer, 2)`). `r f(100 * prop.table(tab_grade, 1)["Basal", "3"])` % des tumeurs basales sont de grade 3, contre `r f(100 * prop.table(tab_grade, 1)["LumA", "3"])` % des tumeurs luminales A.
+
+# Visualisation et interprétation
+
+## Diagramme en barres : sous-types
+
+```{r fig_barres, fig.cap="Répartition des sous-types moléculaires"}
+```
+
+**Interprétation.** Les sous-types luminaux (A et B) dominent et représentent ensemble `r f(100 * mean(propre$sous_type %in% c("LumA", "LumB")))` % de la cohorte. Tous les groupes comptent au moins 140 patientes, ce qui permet de les comparer.
+
+## Histogramme : âge au diagnostic
+
+```{r fig_histo, fig.cap="Distribution de l'âge au diagnostic (pointillés : médiane)"}
+```
+
+**Interprétation.** La distribution a un seul sommet et est centrée autour de `r f(median(propre$age), 0)` ans. Les patientes de moins de 40 ans sont rares (`r f(100 * mean(propre$age < 40))` %).
+
+## Boîte à moustaches : GATA3 et statut ER
+
+```{r fig_boite, fig.cap="Expression de GATA3 selon le statut ER"}
+```
+
+**Interprétation.** *GATA3* est beaucoup plus exprimé dans les tumeurs ER+ (effet = `r f(effet_gata3, 2)`, contre `r f(effet_taille, 2)` pour la taille). Les deux boîtes ne se chevauchent pas, ce qui est cohérent avec le rôle de *GATA3* dans les tumeurs luminales. Quelques tumeurs ER+ ont néanmoins une expression faible : le lien n'est pas parfait.
+
+## Nuage de points : GATA3 et BCL2
+
+```{r fig_nuage, fig.cap="Relation entre l'expression de GATA3 et de BCL2"}
+```
+
+**Interprétation.** La corrélation globale est de `r f(rho_global, 2)`, mais elle est plus faible chez les ER+ (`r f(rho_groupes$rho[2], 2)`) et **presque nulle** chez les ER- (`r f(rho_groupes$rho[1], 2)`). Une partie de la relation globale vient donc du **mélange de deux groupes** différents. De plus, une corrélation ne prouve pas qu'un gène régule l'autre.
+
+# Ouverture bioinformatique : Bioconductor
+
+**Bioconductor** est un dépôt de packages R dédiés aux données biologiques à haut débit. Deux d'entre eux conviennent à ce sujet :
+
+- **SummarizedExperiment** réunit dans un seul objet la matrice d'expression, la description des gènes et celle des patientes. Tout filtre s'applique aux trois à la fois, ce qui évite les décalages entre tableaux.
+- **ComplexHeatmap** représente une matrice d'expression par une carte de chaleur annotée et regroupe les profils similaires.
+
+```{r bioc_se}
+```
+
+Un seul filtre sélectionne les patientes basales. Leur profil est inversé par rapport aux tumeurs luminales : *GATA3* faible, *EGFR* et *AURKA* élevés.
+
+```{r bioc_heatmap, fig.height=4.6, fig.cap="Expression moyenne de 12 gènes par sous-type (orange : forte, bleu : faible)"}
+```
+
+**Interprétation.** Les gènes luminaux sont surexprimés dans les groupes LumA et LumB, *ERBB2* (le gène de HER2) dans le groupe Her2, et les gènes de prolifération sont élevés dans le groupe Basal et bas dans LumA. Ce résultat est en partie attendu, car les sous-types sont **eux-mêmes définis par l'expression génique** : la carte illustre leur cohérence, elle ne les démontre pas indépendamment.
+
+# Conclusion
+
+1. **Les sous-types diffèrent nettement** par le grade et l'expression génique : les tumeurs basales sont presque toujours de grade 3 et prolifératives, les tumeurs luminales A le sont beaucoup moins.
+2. **La taille tumorale distingue peu** les tumeurs ER+ et ER-, malgré un test significatif.
+3. **Vérifier les données est indispensable** : le NPI fourni était erroné, et sa correction a reclassé `r nb_reclasses` patientes.
+
+**Limites.** L'étude est descriptive et ne permet aucune conclusion causale. Seuls 12 gènes, choisis pour leur rôle connu, sont examinés. Les analyses ignorent les valeurs manquantes, et la survie n'a pas été étudiée, car elle demande des méthodes tenant compte de la censure.
+
+**Perspectives.** Une analyse différentielle des 489 gènes (package `limma`) et une analyse de survie (Kaplan-Meier) prolongeraient ce travail.
+
+# Références {-}
+
+- Curtis C. *et al.* (2012). *Nature*, 486, 346-352.
+- Pereira B. *et al.* (2016). *Nature Communications*, 7, 11479.
+- Galea M.H. *et al.* (1992). The Nottingham Prognostic Index in primary breast cancer. *Breast Cancer Research and Treatment*, 22, 207-219.
+
+# Annexe : reproductibilité {-}
+
+Le rapport se régénère avec `rmarkdown::render("rapport_metabric.Rmd")` depuis le dossier du projet. Le code provient directement de `analyse_metabric.R`.
+
+```{r session}
+```
